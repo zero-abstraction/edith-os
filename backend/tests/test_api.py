@@ -294,13 +294,15 @@ def test_assistant_chat_routing(monkeypatch):
                 "message": "What is this person working on?",
                 "active_target_name": "Divyanshu Jha",
                 "active_organization": "Manav Rachna University",
-                "active_summary": "AI/ML student building vision systems.",
+                "active_summary": "AI/ML student building vision systems. " * 20,
                 "mode": "auto",
             },
         )
         assert fast.status_code == 200
         assert fast.json()["route"] == "Answer API (fast)"
-        assert any("Active E.D.I.T.H. Visual Lock Context: Divyanshu Jha" in q for q in seen_queries)
+        answer_calls = [q for q in seen_queries if q.startswith("answer:")]
+        assert any("Active E.D.I.T.H. Visual Lock Context: Divyanshu Jha" in q for q in answer_calls)
+        assert all(len(q.removeprefix("answer:")) <= 400 for q in answer_calls)
 
         url_res = c.post(
             "/api/assistant",

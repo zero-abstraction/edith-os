@@ -546,12 +546,22 @@ class EdithOrchestrator:
             ctx_prefix = (
                 f"[Active E.D.I.T.H. Visual Lock Context: {req.active_target_name}"
                 + (f" ({req.active_organization})" if req.active_organization else "")
-                + (f" — {req.active_summary[:400]}" if req.active_summary else "")
+                + (f" — {req.active_summary[:240]}" if req.active_summary else "")
                 + "] "
             )
         elif req.history:
             last_turn = req.history[-1]
-            ctx_prefix = f"[Prior user/assistant context: {last_turn.role}: {last_turn.content[:220]}] "
+            ctx_prefix = f"[Prior context: {last_turn.role}: {last_turn.content[:140]}] "
+
+        def _answer_query(extra: str = "") -> str:
+            q_part = " ".join(msg.split())
+            if len(q_part) >= 395:
+                return q_part[:395]
+            budget = 395 - len(q_part) - 1
+            head = " ".join(f"{ctx_prefix}{extra}".split())
+            if head and budget > 16:
+                return f"{head[:budget]} {q_part}"
+            return q_part
 
         if not self.client.has_key:
             mcp_data, ms = await self.client.mcp_free_search(f"{req.active_target_name or ''} {msg}".strip() if refers_to_subject else msg, count=5)
@@ -572,11 +582,11 @@ class EdithOrchestrator:
                 c_items, c_ms, c_usage = await self.client.contents(urls[:2], formats=["markdown", "metadata"])
                 self.store.record_usage("assistant_contents", c_usage)
                 extracted = "\n".join(
-                    f"Source {it.get('url')}: {str(it.get('markdown') or '')[:1400]}"
+                    f"Source {it.get('url')}: {str(it.get('markdown') or '')[:220]}"
                     for it in c_items
                 )
                 ans, a_ms, a_usage = await self.client.answer(
-                    f"{ctx_prefix}User asked: {msg}\n\nExtracted page content:\n{extracted}",
+                    _answer_query(f"Page context: {extracted}"),
                     freshness="month",
                 )
                 self.store.record_usage("assistant_answer", a_usage)
@@ -628,7 +638,7 @@ class EdithOrchestrator:
                     if isinstance(src, dict) and src.get("url"):
                         cits.insert(0, {"source": src.get("title") or src["url"], "url": src["url"], "excerpts": []})
             if not answer_txt:
-                ans, a_ms, a_usage = await self.client.answer(f"{ctx_prefix}{msg}", freshness="week")
+                ans, a_ms, a_usage = await self.client.answer(_answer_query(), freshness="week")
                 total_ms += a_ms
                 self.store.record_usage("assistant_answer", a_usage)
                 answer_txt = str(ans.get("answer") or "")
@@ -666,8 +676,8 @@ class EdithOrchestrator:
                 "usage_summary": self.store.usage_summary(),
             }
 
-        # Route 4: Fast Jarvis/EDITH conversational Answer API (+ Search Knowledge Core if live score/weather/price)
-        ans, a_ms, a_usage = await self.client.answer(f"{ctx_prefix}{msg}", freshness="month")
+        # Route 4: Fast Jarvis/EDITH conversational Answer API
+        ans, a_ms, a_usage = await self.client.answer(_answer_query(), freshness="month")
         self.store.record_usage("assistant_answer", a_usage)
         return {
             "route": "Answer API (fast)",

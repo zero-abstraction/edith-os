@@ -114,7 +114,9 @@ class YouClient:
         query: str,
         freshness: str | None = "month",
     ) -> tuple[dict[str, Any], float, dict[str, Any] | None]:
-        payload: dict[str, Any] = {"query": query, "safesearch": "moderate"}
+        # You.com /v1/answer enforces max 400 characters on `query`.
+        safe_query = " ".join(query.split())[:395]
+        payload: dict[str, Any] = {"query": safe_query, "safesearch": "moderate"}
         if freshness:
             payload["freshness"] = freshness
         data, ms, usage = await self._post_json(f"{YOU_API_HOST}/v1/answer", payload, timeout=25.0)
